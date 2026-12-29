@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - run: pip install pip-audit
       - name: Audit the pip packages listed in apl-library.json
         run: |
@@ -40,8 +40,15 @@ jobs:
           reqs = json.load(open("apl-library.json")).get("requires", [])
           open("audit-requirements.txt", "w").write("\n".join(reqs) + "\n")
           PY
+          # docutils بييجي عن طريق sphinx، وsphinx 9.2 هو أول إصدار بيسمح بـdocutils 0.23
+          # (اللي فيه إصلاح الثغرتين)، وهو بيحتاج Python 3.13 - فالفحص بيتشغّل على نفس
+          # بيئة بناء التوثيق. دعم المكتبة نفسه مابيتغيّرش: requires-python لسه >=3.9.
+          printf 'sphinx>=9.2\ndocutils>=0.23.2\n' >> audit-requirements.txt
           if [ -s audit-requirements.txt ] && [ "$(tr -d '[:space:]' < audit-requirements.txt)" != "" ]; then
-            pip-audit -r audit-requirements.txt
+            # الثغرات المقبولة في audit-ignored.txt (سبب وتاريخ لكل واحدة).
+            ignores=$(awk -F'\t' '!/^#/ && NF {printf "--ignore-vuln %s ", $1}' audit-ignored.txt)
+            echo "accepted vulnerabilities: $(awk -F'\t' '!/^#/ && NF' audit-ignored.txt | wc -l)"
+            pip-audit -r audit-requirements.txt $ignores
           else
             echo "No pip requirements to audit"
           fi
